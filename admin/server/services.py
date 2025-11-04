@@ -27,6 +27,7 @@ from api.utils.crypt import decrypt
 from api.utils import health_utils
 
 from api.common.exceptions import AdminException, UserAlreadyExistsError, UserNotFoundError
+from typing import Any, Dict, Optional
 from config import SERVICE_CONFIGS
 
 
@@ -134,6 +135,89 @@ class UserMgr:
         # update is_active
         UserService.update_user(usr.id, {"is_active": target_status})
         return f"Turn {_activate_status} user activate status successfully!"
+
+    @staticmethod
+    def update_user(username: str, fields: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Update a user's info by email identifier.
+
+        Supported fields: email, nickname, role, password, is_active
+
+        Returns a dict:
+          {"success": bool, "user": {...}} on success
+          {"success": False, "message": str} on failure
+        """
+        # Locate user (by email as username)
+        user_list = UserService.query_user_by_email(username)
+        if not user_list:
+            raise UserNotFoundError(username)
+        if len(user_list) > 1:
+            raise AdminException(f"Exist more than 1 user: {username}!")
+        user = user_list[0]
+
+        # Prepare mutations
+        updates: Dict[str, Any] = {}
+
+        # Email update
+        new_email: Optional[str] = fields.get("email")
+        if new_email and new_email != user.email:
+            if not re.match(r"^[\w\._-]+@([\w_-]+\.)+[\w-]{2,}$", new_email):
+                raise AdminException(f"Invalid email address: {new_email}!")
+            # Ensure not used by another user
+            existing = UserService.query(email=new_email)
+            if existing:
+                raise UserAlreadyExistsError(new_email)
+            updates["email"] = new_email
+
+        # Nickname update
+        if "nickname" in fields and fields.get("nickname") is not None:
+            updates["nickname"] = fields.get("nickname")
+
+        # Role -> is_superuser mapping
+        if "role" in fields and fields.get("role") is not None:
+            role_val = str(fields.get("role")).lower()
+            updates["is_superuser"] = (role_val == "admin")
+
+        # is_active normalization (accepts bool, "on"/"off", 1/0, "1"/"0")
+        if "is_active" in fields and fields.get("is_active") is not None:
+            is_active_val = fields.get("is_active")
+            target_status: Optional[str] = None
+            if isinstance(is_active_val, bool):
+                target_status = ActiveEnum.ACTIVE.value if is_active_val else ActiveEnum.INACTIVE.value
+            elif isinstance(is_active_val, (int,)):
+                target_status = ActiveEnum.ACTIVE.value if int(is_active_val) == 1 else ActiveEnum.INACTIVE.value
+            elif isinstance(is_active_val, str):
+                v = is_active_val.strip().lower()
+                if v in {"on", "true", "1"}:
+                    target_status = ActiveEnum.ACTIVE.value
+                elif v in {"off", "false", "0"}:
+                    target_status = ActiveEnum.INACTIVE.value
+            if target_status is None:
+                raise AdminException(f"Invalid is_active: {is_active_val}")
+            updates["is_active"] = target_status
+
+        # Apply non-password updates first (single DB write)
+        if updates:
+            UserService.update_user(user.id, updates)
+
+        # Password rotate if provided
+        if "password" in fields and fields.get("password"):
+            new_password_enc = fields.get("password")
+            plain = decrypt(new_password_enc)
+            if not check_password_hash(user.password, plain):
+                UserService.update_user_password(user.id, plain)
+
+        # Re-fetch and return a clean payload
+        refreshed = UserService.filter_by_id(user.id)
+        user_payload = {
+            "email": refreshed.email,
+            "nickname": refreshed.nickname,
+            "is_active": refreshed.is_active,
+            "is_superuser": refreshed.is_superuser,
+            "update_date": refreshed.update_date,
+            "create_date": refreshed.create_date,
+        }
+        return {"success": True, "user": user_payload}
 
 
 class UserServiceMgr:

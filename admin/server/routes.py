@@ -99,6 +99,22 @@ def create_user():
         return error_response(str(e))
 
 
+@admin_bp.route('/users/<username>', methods=['PUT'])
+@login_required
+@check_admin_auth
+def update_user(username: str):
+    data = request.get_json() or {}
+    try:
+        result = UserMgr.update_user(username=username, fields=data)
+        if not result["success"]:
+            return error_response(result.get("message", "Update failed"), 400)
+        return success_response(result["user"], "User updated")
+    except AdminException as e:
+        return error_response(e.message, e.code)
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
 @admin_bp.route('/users/<username>', methods=['DELETE'])
 @login_required
 @check_admin_auth
