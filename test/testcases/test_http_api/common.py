@@ -28,6 +28,7 @@ CHUNK_API_URL = f"/api/{VERSION}/datasets/{{dataset_id}}/documents/{{document_id
 CHAT_ASSISTANT_API_URL = f"/api/{VERSION}/chats"
 SESSION_WITH_CHAT_ASSISTANT_API_URL = f"/api/{VERSION}/chats/{{chat_id}}/sessions"
 SESSION_WITH_AGENT_API_URL = f"/api/{VERSION}/agents/{{agent_id}}/sessions"
+ADMIN_USERS_API_URL = f"/api/{VERSION}/admin/users"
 
 
 # DATASET MANAGEMENT
@@ -247,3 +248,34 @@ def batch_add_sessions_with_chat_assistant(auth, chat_assistant_id, num):
         res = create_session_with_chat_assistant(auth, chat_assistant_id, {"name": f"session_with_chat_assistant_{i}"})
         session_ids.append(res["data"]["id"])
     return session_ids
+
+
+# ADMIN USER MANAGEMENT
+def create_admin_user(auth, payload=None, *, headers=HEADERS):
+    url = f"{HOST_ADDRESS}{ADMIN_USERS_API_URL}"
+    res = requests.post(url=url, headers=headers, auth=auth, json=payload)
+    return res.json()
+
+
+def list_admin_users(auth, params=None, *, headers=HEADERS):
+    url = f"{HOST_ADDRESS}{ADMIN_USERS_API_URL}"
+    res = requests.get(url=url, headers=headers, auth=auth, params=params)
+    return res.json()
+
+
+def update_admin_user(auth, username, payload=None, *, headers=HEADERS):
+    url = f"{HOST_ADDRESS}{ADMIN_USERS_API_URL}/{username}"
+    res = requests.put(url=url, headers=headers, auth=auth, json=payload)
+    return res.json()
+
+
+def get_admin_user(auth, username, *, headers=HEADERS):
+    url = f"{HOST_ADDRESS}{ADMIN_USERS_API_URL}/{username}"
+    res = requests.get(url=url, headers=headers, auth=auth)
+    return res.json()
+
+
+def delete_admin_user(auth, username, *, headers=HEADERS):
+    url = f"{HOST_ADDRESS}{ADMIN_USERS_API_URL}/{username}"
+    res = requests.delete(url=url, headers=headers, auth=auth)
+    return res.json()
